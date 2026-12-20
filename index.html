@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<script src="donnees.js?v=20261209"></script>
+<script src="donnees.js?v=20261220"></script>
 <script>/* ======================= version hors ligne : la console sans le serveur de Claude =======================
    L'état de la campagne est embarqué ; une base locale (ce navigateur) remplace la base partagée.
    Les images sont lues dans le dossier img/ posé à côté de cette page. */
@@ -1944,7 +1944,7 @@ body[data-projection] #bestiaire-sat{display:none}
 </style>
 </head>
 <body>
-<div id="bandeau-sauvegarde" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:5px 18px;background:#3A2A12;border-bottom:1px solid #C9A227;font:13px Alegreya,Georgia,serif;color:#E9E0CE"><b style="letter-spacing:.2em;color:#C9A227;font-weight:500">ΑΝΤΙΓΡΑΦΟΝ</b><span><i>(antigraphon, la copie)</i> — version du 9 décembre 2026 (console v288), gardée dans ce navigateur. <span style="letter-spacing:.15em;color:#C9A227">ΠΕΡΙΠΟΛΟΙ</span> : la fenêtre du vidéoprojecteur.</span><button onclick="if(confirm('Revenir au début de la campagne ? Tout ce qui a été fait dans ce navigateur sera effacé.'))__revenirAuDepart()" style="margin-left:auto;font:inherit;color:#E9E0CE;background:none;border:1px solid #6B5530;padding:2px 10px;cursor:pointer">Revenir au début</button></div><style>body[data-joueur] #bandeau-sauvegarde{display:none!important}</style>
+<div id="bandeau-sauvegarde" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:5px 18px;background:#3A2A12;border-bottom:1px solid #C9A227;font:13px Alegreya,Georgia,serif;color:#E9E0CE"><b style="letter-spacing:.2em;color:#C9A227;font-weight:500">ΑΝΤΙΓΡΑΦΟΝ</b><span><i>(antigraphon, la copie)</i> — version du 20 décembre 2026 (console v289), gardée dans ce navigateur. <span style="letter-spacing:.15em;color:#C9A227">ΠΕΡΙΠΟΛΟΙ</span> : la fenêtre du vidéoprojecteur.</span><button onclick="if(confirm('Revenir au début de la campagne ? Tout ce qui a été fait dans ce navigateur sera effacé.'))__revenirAuDepart()" style="margin-left:auto;font:inherit;color:#E9E0CE;background:none;border:1px solid #6B5530;padding:2px 10px;cursor:pointer">Revenir au début</button></div><style>body[data-joueur] #bandeau-sauvegarde{display:none!important}</style>
 <header>
   <div class="titre"><span class="embleme" aria-hidden="true"></span><div class="titre-nom" id="titre-cite" role="button" tabindex="0" title="La cité : où, quand">Alexandrie de l'Oxus<small id="annee">printemps, an 320</small></div><span class="titre-btns"><button class="pill btn-raz mj-calage" id="btn-raz" title="Remettre la campagne au départ du jeu. L'Épos et le parchemin sont effacés ; les fiches, les patrouilleurs et les images restent.">Réinitialiser</button></span></div>
   <div class="tableau-cite">
@@ -2249,7 +2249,7 @@ function passerMois(){
   passerMois.climat={ciel:clim.ciel[Math.floor(Math.random()*clim.ciel.length)],champs:clim.champs,fleuve:(crue&&crue.fleuve)||clim.fleuve,crue};   // le fleuve dit ce que la crue a fait
   if(crue) rapport.push(`Crue de l'Oxus — ${crue.t} : ${effetTexte(crue.ef)}.`);
   cite.ressources.vivres=(cite.ressources.vivres||0)-pop;
-  rapport.push(`${m.n}, an ${c.annee}. Les ${familles()} familles consomment ${pop} mesure${pop>1?"s":""} de vivres.`);
+  rapport.push(`${m.n}, ${anRoyal(c.annee)}. Les ${familles()} familles consomment ${pop} mesure${pop>1?"s":""} de vivres.`);
   const recoltes=[];
   const emp0=(cite.batiments.embarcadere||{}).etat||0;
   if(m.n==="Xandikos"&&emp0>0) recoltes.push(jetRecolte("peche"));
@@ -2618,7 +2618,7 @@ async function brancher(){
   if(joueur){ sample=null; document.body.setAttribute("data-projection",""); document.body.setAttribute("data-joueur",""); }
   else sample = await claude.use("sample").catch(()=>null);
   if(db){
-    const paires=[["cite",v=>cite=v],["satrapie",v=>satrapie=v],["monde",v=>monde=v],["images",v=>images=v],["calage",v=>positions=v],["pj",v=>pj=v],["campagne",v=>campagne=v],["scenarios",v=>scenarios=v]];
+    const paires=[["cite",v=>cite=v],["satrapie",v=>{satrapie=v; if(corrigerTours(satrapie)) sauver("satrapie",satrapie);}],["monde",v=>monde=v],["images",v=>images=v],["calage",v=>positions=v],["pj",v=>pj=v],["campagne",v=>campagne=v],["scenarios",v=>scenarios=v]];
     for(const [cle,poser] of paires){
       try{
         const s=await db.doc("etat/"+cle).get();
@@ -5089,7 +5089,9 @@ function rendreCarte(){
         bt.setAttribute("fill","#14110D");bt.style.pointerEvents="none";bt.textContent="α";grp.appendChild(bt);
       }
       if(l.nom){
-        const lb=g("text");lb.setAttribute("class","lib");lb.setAttribute("y",31);lb.setAttribute("text-anchor","middle");
+        const lb=g("text");lb.setAttribute("class","lib");const bordG=(l.x||50)<9, bordD=(l.x||50)>91, bas=(l.y||50)>93;
+        lb.setAttribute("y",bas?5:31);lb.setAttribute("text-anchor","middle");
+        if(bordG||bordD||bas){ const dep=bordD?"end":"start"; lb.style.textAnchor=dep; lb.setAttribute("x",bordD?(bas?-18:14):(bas?18:-14)); }
         lb.textContent=l.nom.slice(0,28); if(kz>1.3) lb.style.display="none"; grp.appendChild(lb);
       }
       const t=g("title");t.textContent=(l.nom||"Lieu sans nom")+" — "+(TYPES_LIEU[l.type]||"")+(l.rive?", "+RIVES[l.rive]:"")+(l.connu?"":l.repere?" (visible de loin)":l.rumeur?" (rumeur)":" (caché)");grp.appendChild(t);
@@ -10858,6 +10860,21 @@ html body #defense:not(.replie):is(#defense,#_n#_n#_n) .etiq{min-height:54px!imp
 #livres .bb-livre .bb-s{font-family:var(--serif);font-style:italic;font-size:13px;line-height:1.25;opacity:.75;margin-top:2px}
 @media (max-width:560px){#livres .bb-rayon{grid-template-columns:repeat(2,1fr)}#livres .lv-biblio .bb-tete .bb-note{margin-left:0}}
 </style>
+
+<script>
+/* v289 — les deux tours : l'Égyptien sur l'éperon, les acteurs sur la butte */
+function corrigerTours(sat){
+  const L=sat&&sat.lieux; if(!L) return false; let ch=false;
+  const fixe=(o,de,a)=>{ if(!o) return; for(const k of ["ouvertures","rumeurs"]) if(Array.isArray(o[k])) o[k]=o[k].map(t=>{ if(typeof t==="string"&&t.includes(de)){ ch=true; return t.split(de).join(a); } return t; }); };
+  const eg=L.butte_est, ac=L.eperon;
+  if(eg&&eg.fiche) fixe(eg.fiche,"tour de la butte","tour de l'éperon");
+  if(ac&&ac.fiche) fixe(ac.fiche,"tour de l'éperon","tour de la butte");
+  if(ac&&typeof ac.rumeurTexte==="string"&&/lumière/.test(ac.rumeurTexte)){
+    if(eg&&!eg.rumeurTexte) eg.rumeurTexte=ac.rumeurTexte;
+    ac.rumeurTexte="Les bergers disent qu'on voit des visages sur les créneaux de la tour de la butte, et qu'ils changent selon les jours."; ch=true; }
+  return ch;
+}
+</script>
 <script>
 /* v288 — ΒΙΒΛΙΟΘΗΚΗ : une vignette par livre, qui ouvre son PDF (dossier livres/, à côté de la console) */
 (function(){
@@ -11038,6 +11055,30 @@ html body #defense:not(.replie):is(#defense,#_n#_n#_n) .etiq{min-height:54px!imp
   window.PP_EXTRA=`<div class="pp-livres">${PDF}</div><p class="pp-pied">Tout ce que vous faites reste dans ce navigateur : pensez à « Sauvegarder », dans le bandeau du haut.</p>`;
   window.PP_CLE=CLE+"-premiers";
 })();
+</script>
+
+<style>
+/* v289 — lisibilité */
+html body{font-variant-numeric:lining-nums}
+html body .zone-titre.menu-bat .mb-compte{white-space:normal!important}
+#plan .medaillon .lib{font-size:calc(12.5px * var(--k-plan,1))}
+html body .de-ico .de-n{font-size:11px}
+@media (max-width:600px){
+  html body{overflow-x:hidden}
+  #bandeau-sauvegarde{padding:6px 10px!important;font-size:13px!important}
+  #bandeau-sauvegarde>span{display:none!important}
+  nav.echelles button .gr-tr{display:none!important}
+  nav.echelles button{padding-top:8px!important;padding-bottom:8px!important;min-height:0!important}
+  #titre-cite{font-size:22px!important}
+  body>header .btn-res .gr-tr{display:none!important}
+}
+</style>
+<script>
+/* v289 — les étiquettes du plan grandissent quand le plan rapetisse */
+(function(){ const maj=()=>{ const p=document.getElementById("plan"); if(!p||!p.clientWidth) return;
+  const k=Math.max(1,Math.min(2,960/p.clientWidth)); p.style.setProperty("--k-plan",k.toFixed(2)); };
+  addEventListener("resize",maj); const go=()=>{ const p=document.getElementById("plan"); if(p&&window.ResizeObserver) new ResizeObserver(maj).observe(p); maj(); };
+  if(document.readyState==="loading") addEventListener("DOMContentLoaded",go); else go(); })();
 </script>
 </body>
 </html>
