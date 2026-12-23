@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script src="relais-direct.js"></script>
+<script src="lib/qrcode.min.js"></script>
 <script src="donnees.js?v=20261220b"></script>
 <script>/* ======================= version hors ligne : la console sans le serveur de Claude =======================
    L'état de la campagne est embarqué ; une base locale (ce navigateur) remplace la base partagée.
@@ -13,17 +15,17 @@
   /* un instantané reçu par QR code (#peripoloi&e=…) : il s'installe dans ce navigateur, puis la page se recharge */
   const CLE_INST=CLE+"-instantane";
   const mInst=location.hash.match(/[#&]e=([A-Za-z0-9_-]+)/);
-  if(mInst){ document.documentElement.style.visibility="hidden";
-    (async()=>{ try{
-      const b64=mInst[1].replace(/-/g,"+").replace(/_/g,"/"), bin=atob(b64+"===".slice((b64.length+3)%4)), u8=Uint8Array.from(bin,c=>c.charCodeAt(0));
+  /* un instantané compressé redevient un état complet : les données d'origine, plus ce qui a changé */
+  const lireInst=async e=>{
+      const b64=e.replace(/-/g,"+").replace(/_/g,"/"), bin=atob(b64+"===".slice((b64.length+3)%4)), u8=Uint8Array.from(bin,c=>c.charCodeAt(0));
       const txt=await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
       const P=JSON.parse(txt), base=JSON.parse(JSON.stringify(INITIAL));
       const appl=(a,p)=>{ if(p&&typeof p==="object"&&!Array.isArray(p)&&Object.keys(p).length===1&&"~" in p){ const o=(a&&typeof a==="object"&&!Array.isArray(a))?a:{};
           for(const [k,v] of Object.entries(p["~"])){ if(v===null) delete o[k]; else o[k]=appl(o[k],v); } return o; } return p; };
       for(const [col,docs] of Object.entries(P.d||{})){ base[col]=base[col]||{}; for(const [id,p] of Object.entries(docs)) base[col][id]=appl(base[col][id],p); }
-      base.instantane=P.t||Date.now();
-      localStorage.setItem(CLE_INST,JSON.stringify(base));
-    }catch(e){ console.warn("Instantané illisible",e); }
+      base.instantane=P.t||Date.now(); return base; };
+  if(mInst){ document.documentElement.style.visibility="hidden";
+    (async()=>{ try{ localStorage.setItem(CLE_INST,JSON.stringify(await lireInst(mInst[1]))); }catch(e){ console.warn("Instantané illisible",e); }
     history.replaceState(null,"",location.pathname+location.search+"#peripoloi"); location.reload(); })();
   }
   let store;
@@ -32,6 +34,16 @@
   if(!store) store=JSON.parse(JSON.stringify(INITIAL));
   store.etat=store.etat||{}; store.registre=store.registre||{}; store.ajouts=store.ajouts||{};
   const ecouteurs=[];
+  /* direct (relais-direct.js) : le téléphone reçoit un instantané à chaque changement, sans rescanner */
+  DIRECT.nom="enyalios";
+  if(LECTEUR&&!mInst&&DIRECT.possible()){
+    let tour=0;
+    window.__direct=!!DIRECT.telephone({
+      table:async o=>{ const n=++tour; let b; try{ b=await lireInst(o.e); }catch(e){ return; } if(n!==tour) return;
+        store=Object.assign({etat:{},registre:{},ajouts:{}},b); window.__instantane=store.instantane; ecouteurs.forEach(f=>{try{f();}catch(x){}}); dispatchEvent(new Event("enyalios-direct")); },
+      liaison:b=>{ window.__directPrets=b.prets; dispatchEvent(new Event("enyalios-direct")); } });
+    if(window.__direct&&!store.instantane) window.__instantane=window.__instantane||Date.now();
+  }
   /* les images déposées que plus rien n'utilise sont oubliées, pour rendre la place */
   function ramasser(){ try{ const ref=JSON.stringify(store.etat.images||{}); Object.keys(store.ajouts||{}).forEach(id=>{ if(ref.indexOf(id)<0 && !(id.indexOf("local")===0 && Date.now()-parseInt(id.slice(5),16)<600000)) delete store.ajouts[id]; }); }catch(e){} }
   function persister(){ ramasser();
@@ -45,7 +57,7 @@
     const tab=()=>store[col]||(store[col]={});
     return { id,
       async get(){ return instant(id,tab()[id]); },
-      async set(v){ tab()[id]=copie(v); persister(); },
+      async set(v){ if(LECTEUR&&col==="reponses"&&window.__direct) DIRECT.repondre({id,c:v.c}); tab()[id]=copie(v); persister(); },
       async update(v){ tab()[id]=Object.assign(tab()[id]||{},copie(v)); persister(); },
       async delete(){ delete tab()[id]; persister(); },
       onSnapshot(f){ const g=()=>f(instant(id,tab()[id])); ecouteurs.push(g); setTimeout(g,0); return ()=>{}; } };
@@ -10593,7 +10605,7 @@ dialog.stele.stele-pj.stele-pp{width:min(980px,96vw);max-width:none}
       ${menu("La date","le calendrier macédonien","Le mois et l'année du règne. Un clic ouvre le calendrier : les mois macédoniens et la saison en cours.","calendrier","Ouvrir")}
       ${menu("ΚΛΕΟΣ · ΕΥΣΕΒΕΙΑ · ΝΕΜΕΣΙΣ","les trois jauges","La renommée de la cité, sa piété, et la Némésis : la démesure qui appelle le châtiment et mène aux attaques. À côté, les ressources : vivres, bois, pierre, métaux, chrêmata.","jauges","Montrer")}
       ${menu("Saison suivante","le temps qui passe","Entre deux scénarios, trois mois passent d'un coup : intendance, garnison, un aléa, une visite, une rumeur. Vous validez ou ignorez chaque ligne avant de la montrer.","saison","Montrer")}
-      ${menu("ΠΕΡΙΠΟΛΟΙ","peripoloi, l'écran des joueurs","Ouvre la fenêtre des joueurs, à faire glisser sur le vidéoprojecteur. Le QR voisin l'ouvre sur leurs téléphones ; ils le rescannent quand la partie a avancé.","peripoloi","Montrer")}
+      ${menu("ΠΕΡΙΠΟΛΟΙ","peripoloi, l'écran des joueurs","Ouvre la fenêtre des joueurs, à faire glisser sur le vidéoprojecteur. Le QR voisin l'ouvre sur leurs téléphones ; ils le rescannent quand la partie a avancé, ou suivent la partie sans rescanner si le direct est ouvert (bouton en haut).","peripoloi","Montrer")}
     </ul>
     <p class="pp-h">Les onglets</p>
     <ul class="pp-menus">
@@ -10948,7 +10960,7 @@ function corrigerTours(sat){
     if(!w) annoncer({grec:"peripoloi",titre:"La fenêtre des Peripoloi",sous:"le navigateur a bloqué la fenêtre",
       html:`<p>Autorisez les fenêtres surgissantes pour cette page, ou ouvrez un nouvel onglet avec cette adresse, puis faites-le glisser sur le vidéoprojecteur et passez-le en plein écran (F11).</p><p><input class="st-adresse" readonly value="${adresse()}" onclick="this.select()"></p>`});
   };
-  /* QR : un instantané de la partie, à scanner par les téléphones des joueurs (pas de suivi en direct hors ligne) */
+  /* QR : un instantané de la partie, ou l'adresse du direct s'il est ouvert */
   const q=document.getElementById("btn-qr");
   const CLE="enyalios-"+(window.__SAUVEGARDE_DATE||"");
   const diff=(a,b)=>{ if(JSON.stringify(a)===JSON.stringify(b)) return undefined;
@@ -10956,12 +10968,14 @@ function corrigerTours(sat){
       const o={}; for(const k of new Set([...Object.keys(a),...Object.keys(b)])){ if(!(k in b)){ o[k]=null; continue; } const d=diff(a[k],b[k]); if(d!==undefined) o[k]=d; }
       return {"~":o}; }
     return b===undefined?null:b; };
-  async function instantane(){
+  async function instantane(direct){
     let st=null; try{ st=JSON.parse(localStorage.getItem(CLE)||"null"); }catch(e){}
     const I=window.__ETAT_EMBARQUE||{etat:{}}; st=st||I;
     const P={t:Date.now(),d:{etat:{}}};
-    ["cite","monde","pj","campagne","satrapie"].forEach(id=>{ const a=JSON.parse(JSON.stringify((I.etat||{})[id]||{})), b=JSON.parse(JSON.stringify((st.etat||{})[id]||{}));
+    /* en direct : aussi ce que le Mnémon montre, les images associées et le calage du plan (jamais les scénarios) */
+    ["cite","monde","pj","campagne","satrapie",...(direct?["suivi","images","calage"]:[])].forEach(id=>{ const a=JSON.parse(JSON.stringify((I.etat||{})[id]||{})), b=JSON.parse(JSON.stringify((st.etat||{})[id]||{}));
       if(id==="cite"){ delete a.historiqueMois; delete b.historiqueMois; }
+      if(id==="suivi"){ b.qr=0; b.annonces=(b.annonces||[]).filter(x=>x.titre!=="La partie, dans le téléphone"); }
       const d=diff(a,b); if(d!==undefined) P.d.etat[id]=d; });
     /* l'Épos des joueurs : les entrées publiques */
     const R={}; Object.entries(st.registre||{}).forEach(([k,v])=>{ if(v&&!v.secret) R[k]=v; });
@@ -10971,18 +10985,24 @@ function corrigerTours(sat){
     let bin=""; u8.forEach(c=>bin+=String.fromCharCode(c));
     return btoa(bin).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   }
+  const mj=!document.body.hasAttribute("data-joueur")&&!/peripoloi/i.test(location.hash)&&DIRECT.possible();
+  const T=mj?DIRECT.table([]):null; let mT=0;
+  if(T) T.ecouter(o=>{ if(o&&/^[\w-]{1,40}$/.test(o.id)&&Number.isInteger(o.c)) claude.use("db").then(db=>db.doc("reponses/"+o.id).set({c:o.c,t:Date.now()})); });
+  const envoyerDirect=()=>{ clearTimeout(mT); mT=setTimeout(async()=>{ if(T.ouverte) T.envoyer({e:await instantane(true)}); },400); };
+  if(T) claude.use("db").then(db=>db.doc("etat/cite").onSnapshot(envoyerDirect)); /* rappelé à chaque enregistrement, quel que soit le document */
   if(q&&!document.body.hasAttribute("data-joueur")){
     const bs=document.getElementById("bandeau-sauvegarde");
     if(bs){ const r=bs.querySelector("button"); q.className=""; q.style.cssText="font:inherit;color:#1E150B;background:#C9A227;border:1px solid #C9A227;padding:2px 12px;cursor:pointer;margin-left:auto"; if(r){ r.style.marginLeft="0"; bs.insertBefore(q,r); } else bs.appendChild(q); }
     q.textContent="QR des joueurs"; q.title="Le QR code des joueurs : un instantané de la partie, à scanner avec un téléphone";
+    if(T&&bs){ const bd=DIRECT.bouton(T,envoyerDirect,()=>q.click()); bd.id="btn-direct"; bd.className="bs-btn"; q.after(bd); }
     q.onclick=async()=>{
-      const lien=location.href.split("#")[0]+"#peripoloi&e="+await instantane();
+      const direct=!!(T&&T.ouverte), lien=direct?T.lien("#peripoloi"):location.href.split("#")[0]+"#peripoloi&e="+await instantane();
       let svg="", trop=false;
-      try{ const qr=qrcode(0,"L"); qr.addData(lien,"Byte"); qr.make(); svg=qr.createSvgTag({cellSize:4,margin:4,scalable:true}); }catch(e){ trop=true; }
-      annoncer({grec:"peripoloi",titre:"La partie, dans le téléphone",sous:"un instantané, à scanner",pub:true,
+      try{ const z=document.createElement("div"); new QRCode(z,{text:lien,width:720,height:720,correctLevel:QRCode.CorrectLevel.L}); svg=`<img alt="QR code des joueurs" style="width:100%;height:auto;display:block" src="${z.querySelector("canvas").toDataURL("image/png")}">`; }catch(e){ trop=true; }
+      annoncer({grec:"peripoloi",titre:"La partie, dans le téléphone",sous:direct?"en direct, à scanner une seule fois":"un instantané, à scanner",pub:true,
         html:(trop?`<p>La partie est devenue trop longue pour tenir dans un QR code. Envoyez plutôt le lien aux joueurs (message, courriel).</p>`
-          :`<div style="background:#fff;padding:12px;max-width:min(560px,60vh);margin:0 auto">${svg.replace("<svg ","<svg style=\"width:100%;height:auto;display:block\" ")}</div>`)
-          +`<p class="st-ligne" style="text-align:center">Visez ce code avec votre téléphone. Il montre la partie telle qu'elle est maintenant : après la séance, rescannez-le.</p>`
+          :`<div style="background:#fff;padding:12px;max-width:min(560px,60vh);margin:0 auto">${svg}</div>`)
+          +`<p class="st-ligne" style="text-align:center">${direct?"Visez ce code avec votre téléphone, une seule fois. La cité, l'Épos et ce que montre le Mnémon suivront ensuite la partie.":"Visez ce code avec votre téléphone. Il montre la partie telle qu'elle est maintenant : après la séance, rescannez-le. Pour un suivi en direct, le Mnémon clique d'abord sur « Ouvrir le direct »."}</p>`
           +`<p><input class="st-adresse" readonly value="${lien}" onclick="this.select();try{navigator.clipboard.writeText(this.value)}catch(e){}" style="width:100%"></p>`
           +`<p class="st-ligne" style="text-align:center;font-size:13px">${Math.round(lien.length/100)/10} ko · cliquer sur le lien le copie</p>`});
     };
@@ -11044,8 +11064,8 @@ function corrigerTours(sat){
     if(window.__instantane){
       const b=document.createElement("div"); b.id="etat-instantane"; document.body.appendChild(b);
       const peindre=()=>{ let d=""; try{ d=dateTexte(); }catch(e){}
-        b.innerHTML=`État de la partie : <b>${d}</b> · pour le mettre à jour, rescannez le QR du Mnémon.`; };
-      peindre(); if(typeof rendreBandeau==="function"){ const rB=rendreBandeau; rendreBandeau=function(){ const r=rB.apply(this,arguments); try{ peindre(); }catch(e){} return r; }; }
+        b.innerHTML=`État de la partie : <b>${d}</b> · `+(window.__direct?(window.__directPrets?"en direct":"connexion…"):"pour le mettre à jour, rescannez le QR du Mnémon."); };
+      peindre(); addEventListener("enyalios-direct",()=>setTimeout(peindre,300)); if(typeof rendreBandeau==="function"){ const rB=rendreBandeau; rendreBandeau=function(){ const r=rB.apply(this,arguments); try{ peindre(); }catch(e){} return r; }; }
     }
     return;
   }
@@ -11069,7 +11089,7 @@ function corrigerTours(sat){
 
   /* 5. rappel : mettre à jour les téléphones après une saison ou la clôture d'un scénario */
   let dernierRappel=0;
-  const rappelQR=()=>{ if(Date.now()-dernierRappel<120000||!q) return; dernierRappel=Date.now();
+  const rappelQR=()=>{ if(Date.now()-dernierRappel<120000||!q||(document.getElementById("btn-direct")||{textContent:""}).textContent.startsWith("●")) return; dernierRappel=Date.now();
     setTimeout(()=>{ try{ annoncer({grec:"peripoloi",titre:"Les téléphones des joueurs",sous:"la partie a avancé",secret:true,
       html:"<p>Si les joueurs suivent la partie sur leur téléphone, affichez le QR pour qu'ils le rescannent.</p>",
       actions:[["Afficher le QR des joueurs",()=>q.click(),true]],fermer:"Plus tard"}); }catch(e){} },900); };
